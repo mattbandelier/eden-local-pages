@@ -28,7 +28,7 @@ export function websiteFollowupDecision(payload: { followupConsent?: boolean; co
 	for (const [channel, value] of Object.entries(contact.dndSettings || {})) {
 		if (["sms", "call", "email"].includes(channel.toLowerCase()) && (value as any)?.status && (value as any).status !== "inactive") return "opted_out";
 	}
-	const tags = (contact.tags || []).map((tag: string) => tag.toLowerCase());
-	if (tags.some((tag: string) => ["im-booked", "booked appointment"].includes(tag))) return "already_booked";
+	// Historical booked tags cannot suppress a new inquiry. The booking stop
+	// compares a fresh booking with the latest inquiry; DND remains unchanged.
 	return "enroll";
 }
