@@ -26,7 +26,8 @@ test('consent, release switch, all-channel and per-channel DND fail closed', () 
   assert.equal(websiteFollowupDecision(iv,{id:'test-contact'},true),'dnd_unverified');
   assert.equal(websiteFollowupDecision(iv,{...contact,dnd:true},true),'opted_out');
   for (const channel of ['SMS','Call','Email','sms','call','email']) assert.equal(websiteFollowupDecision(iv,{...contact,dndSettings:{[channel]:{status:'active'}}},true),'opted_out');
-  assert.equal(websiteFollowupDecision(iv,{...contact,tags:['booked appointment']},true),'already_booked');
+  for (const tag of ['booked appointment','im-booked']) assert.equal(websiteFollowupDecision(iv,{...contact,tags:[tag]},true),'enroll');
+  assert.equal(websiteFollowupDecision(iv,{...contact,tags:['im-booked'],dnd:true},true),'opted_out');
 });
 
 function mock(contactData = contact, options = {}) {
