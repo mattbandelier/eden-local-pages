@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { createHash, randomUUID } from "node:crypto";
 import { websiteFollowupRoute, isWebsiteFollowupKey } from "../../lib/website-followup";
 import { routeWebsiteFollowup } from "../../lib/server/website-followup";
+import { ensureLandingPageOpportunity, isLandingPageOpportunityRoute } from "../../lib/server/landing-page-opportunity";
 
 export const prerender = false;
 
@@ -448,7 +449,7 @@ async function removeGhlContactFromWorkflow(token: string, contactId: string, wo
 	return response.ok;
 }
 
-async function upsertGhlContact(payload: LeadPayload): Promise<boolean> {
+async function upsertGhlContact(payload: LeadPayload, createLandingOpportunity: boolean): Promise<boolean> {
 	const token = import.meta.env.GHL_PRIVATE_INTEGRATION_TOKEN;
 	const locationId = import.meta.env.GHL_LOCATION_ID;
 	if (!token || !locationId) return false;
@@ -519,12 +520,13 @@ async function upsertGhlContact(payload: LeadPayload): Promise<boolean> {
 			assignedTo: import.meta.env.GHL_CONCIERGE_COORDINATOR_USER_ID,
 		});
 	}
-	const attributionArchived = await appendGhlAttributionEvent(
-		token,
-		contactId,
-		import.meta.env.GHL_CONCIERGE_COORDINATOR_USER_ID,
-		payload,
-	);
+	const [attributionArchived, opportunityHandled] = await Promise.all([
+		appendGhlAttributionEvent(token, contactId, import.meta.env.GHL_CONCIERGE_COORDINATOR_USER_ID, payload),
+		createLandingOpportunity
+			? ensureLandingPageOpportunity({ token, locationId, contactId, phone: payload.phone, email: payload.email }).catch(() => false)
+			: true,
+	]);
+	if (!opportunityHandled) console.warn("Landing-page opportunity could not be confirmed");
 	if (!attributionArchived) {
 		console.error("GHL attribution event archive failed", { contactId, eventId: payload.attributionEventId });
 	}
@@ -650,7 +652,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
 	const directGhlRequired = Boolean(websiteRoute) || shouldApplyBaselineLeadTag(payload) || Boolean(workflowId);
 	const [webhookOk, directGhlOk] = await Promise.all([
 		directGhlRequired ? Promise.resolve(false) : postLeadWebhook(webhookUrl, payload),
-		upsertGhlContact(payload),
+		upsertGhlContact(payload, isLandingPageOpportunityRoute(request, payload)),
 	]);
 
 	if (directGhlRequired && !directGhlOk) {
